@@ -13,16 +13,23 @@ async function main(){
  process.on('message',async message=>{
   const {id,op,slug,data}=message;
   try {
+   if(op==='ids'){process.send({id,result:created});return;}
    if(op==='initialize'||op==='seed'){
     let inserted=0;
-    for(const page of data){
+    // A restart hands back the pages this runtime created earlier, so they stay editable here.
+    if(op==='initialize')created=Array.isArray(data.createdIds)?data.createdIds.filter(value=>typeof value==='string'):[];
+    for(const page of op==='seed'?data:data.pages){
      if(await pages.findFirst({filters:{slug:page.slug},status:'draft'})) continue;
      const doc=await pages.create({data:page,status:'draft'}); created.push(doc.documentId);inserted++;
     }
     if(op==='seed'){process.send({id,result:{created:inserted}});return;}
-    const token=await app.admin.services['api-token'].create({name:`local-website-${process.pid}`,description:'Local website Page reads only',type:'custom',lifespan:7*24*60*60*1000,permissions:['api::page.page.find','api::page.page.findOne']});
+    let apiToken;
+    if(data.mint){
+     const token=await app.admin.services['api-token'].create({name:`local-website-${Date.now()}`,description:'Local website Page reads only',type:'custom',lifespan:7*24*60*60*1000,permissions:['api::page.page.find','api::page.page.findOne']});
+     apiToken=token.accessKey;
+    }
     // These are private child IPC messages, never console output.
-    process.send({id,result:{apiToken:token.accessKey,created:created.length}});
+    process.send({id,result:{apiToken,createdIds:created}});
    } else {
     const allowed=['home','about','learn','work-with-me','building-onemind','contact'];
     if(!allowed.includes(slug)) throw new Error('Unknown page');

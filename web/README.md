@@ -9,10 +9,26 @@ on each request. No rebuild, webhook, client API token or second CMS is needed.
 ## Pages and design
 
 `/`, `/about`, `/learn`, `/work-with-me`, `/building-onemind`, `/contact`.
-The design is an editorial reading surface, with crimson `#b91c1c`, black `#050607`,
-warm paper, large headings, serif reading text, visible keyboard focus, skip link,
-and native mobile menu. No photos, fake feeds, testimonials, metrics, booking system
-or form backend are implied. The email channel is recorded in the existing repo README.
+The design (second pass, not yet owner-approved) is a founder-led editorial layout:
+warm paper, ink and one crimson accent, with a matching dark theme that follows the
+visitor's system setting. Type is self-hosted under the SIL Open Font License
+(`web/fonts/`): Fraunces for headings, Inter for reading text, JetBrains Mono for labels.
+No font, script or image is loaded from another site.
+
+How the CMS content is laid out, with no extra fields to fill in:
+
+- **Title**: the page headline. When it has two or more sentences, the last is set in italics.
+- **Description**: the introduction under the headline.
+- **Body**: every *Heading 2* starts a new numbered section. A paragraph that holds only a
+  link becomes a call-to-action link; an email address written as its own link is shown large.
+- The closing band shows the Contact page's own title and description, then the other
+  published pages by their real titles. A page that is not published is left out of that list.
+- The "three names" card (Zeus Delacruz, OneMind, ONEMINDOS) on Home and Building OneMind,
+  the footer legend, the navigation labels and the button labels are code in `lib.mjs`.
+
+All colours and fonts are the variables at the top of `style.css`. No photos, fake feeds,
+testimonials, metrics, booking system or form backend are implied. The body renderer has
+no image block yet. The email channel is recorded in the existing repo README.
 Initial copy is authored from the task's verified facts. Zeus is the person; OneMind
 is the business/method with education at its center; ONEMINDOS remains unfinished software.
 
@@ -36,8 +52,23 @@ npm ci --prefix web
 make validate
 # Build the existing companion CMS, not a newly scaffolded CMS:
 (cd /absolute/path/to/cms-preview/apps/strapi/cms && npm ci && npm run build)
-# Launch ONCE into a NEW retained folder OUTSIDE Git; never reuse another process/DB:
-node web/local-preview.mjs /absolute/path/to/new-runtime /absolute/path/to/cms-preview/apps/strapi/cms
+# Start into a retained folder OUTSIDE Git; never point it at another process's DB:
+node web/local-preview.mjs /absolute/path/to/runtime /absolute/path/to/cms-preview/apps/strapi/cms
+# or: make preview RUNTIME=/absolute/path/to/runtime CMS=/absolute/path/to/cms
+```
+
+**Restarting.** A folder that does not exist yet starts a new database. Running the same
+command again on a folder this launcher made restarts it with the same database, keys,
+saved content, administrator account and, when they are still free, the same addresses.
+It refuses a folder it did not make, a runtime made by the older launcher, and a runtime
+that is still running. Stop it with Ctrl-C (or SIGTERM); nothing is deleted.
+
+**Design mode.** While the runtime is up, a second copy of the website restarts on every
+change in `web/`, so a CSS edit shows after a browser refresh:
+
+```sh
+make design RUNTIME=/absolute/path/to/runtime        # http://127.0.0.1:4321
+make shots URL=http://127.0.0.1:4321 OUT=/absolute/folder   # 12 headless screenshots
 ```
 
 Keep that process running in the managed process runner. Read `runtime.json` for exact
@@ -70,8 +101,9 @@ node web/edit.mjs /absolute/runtime preview home
 node web/edit.mjs /absolute/runtime publish home
 ```
 
-The bridge only permits copy updates on the six documents it created in this isolated
-run, not arbitrary pre-existing owner content. `seed` checks the real DB again and
+The bridge only permits copy updates on the six documents this runtime created (their
+ids are kept in `runtime.json`, so this still holds after a restart), not arbitrary
+pre-existing owner content. `seed` checks the real DB again and
 never overwrites existing pages. Initial pages remain drafts until explicitly published.
 When the owner establishes their own private Strapi administrator, the intended UI loop
 is Content Manager → Page → edit title/description/blocks → Save → Preview → Publish.
