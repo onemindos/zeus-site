@@ -51,17 +51,19 @@ test('a first Hero section takes over the opening; Cover and Search fields are u
  assert.ok(html.includes('blk-quote'));
 });
 
-test('older-model pages still render, with the portrait and honest photo places', () => {
+test('older-model pages still render, with honest photo and video places', () => {
  const home = renderPage({ slug: 'home', title: 'A. B.', description: 'D', body: [{ type: 'heading', level: 2, children: [{ type: 'text', text: 'One' }] }] });
- assert.ok(home.includes('/photos/zeus-portrait-960.webp') && home.includes('Portrait, 2018'));
+ assert.ok(home.includes('Zeus, a current portrait') && !home.includes('/photos/') && !home.includes('<img'));
+ assert.ok(home.includes('data-video-slot') && home.includes('Video to come'));
+ assert.ok(renderPage({ slug: 'about', title: 'T', description: 'D', body: [] }).includes('Zeus, a current portrait'));
  assert.ok(home.includes('data-photo-slot') && home.includes('Photo to come'));
  assert.ok(home.includes('class="trail"') && home.includes('aria-current="page"'));
  const building = renderPage({ slug: 'building-onemind', title: 'T', description: 'D', body: [] });
  assert.ok(building.includes('The machines running OneMind') && building.includes('data-photo-slot'));
  const learn = renderPage({ slug: 'learn', title: 'T', description: 'D', body: [] });
  assert.ok(!learn.includes('data-photo-slot') && learn.includes('hero-numeral'));
- // A Cover picture set in Strapi replaces the portrait.
- assert.ok(!renderPage({ slug: 'home', title: 'T', description: 'D', body: [], cover: media }).includes('zeus-portrait'));
+ // A Cover picture set in Strapi replaces the opening slot.
+ assert.ok(!renderPage({ slug: 'home', title: 'T', description: 'D', body: [], cover: media }).includes('Zeus, a current portrait'));
  assert.ok(photoSlot('A <b>').includes('A &lt;b&gt;'));
 });
 
@@ -98,6 +100,6 @@ test('the server asks for sections, falls back for the older model, hides OneMin
   const pic = await fetch(origin + '/uploads/pic.png');
   assert.equal(pic.status, 200); assert.equal(pic.headers.get('content-type'), 'image/png'); assert.equal(await pic.text(), 'PNGDATA');
   for (const bad of ['/uploads/missing.png', '/uploads/a.svg', '/uploads/pic.png.svg', '/uploads/%2e%2e/pic.png']) assert.equal((await fetch(origin + bad)).status, 404);
-  assert.equal((await fetch(origin + '/photos/zeus-portrait-560.webp')).headers.get('content-type'), 'image/webp');
+  assert.equal((await fetch(origin + '/photos/zeus-portrait-560.webp')).status, 404);
  } finally { site.close(); cms.close(); }
 });

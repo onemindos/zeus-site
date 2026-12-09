@@ -19,7 +19,6 @@ function staticFiles() {
  return new Map([
   ['/style.css', { body: file('style.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' }],
   ['/favicon.svg', { body: file('favicon.svg'), type: 'image/svg+xml', cache: 'public, max-age=604800' }],
-  ...['zeus-portrait-560.webp', 'zeus-portrait-960.webp'].map(name => [`/photos/${name}`, { body: file(`photos/${name}`), type: 'image/webp', cache: 'public, max-age=604800' }]),
   font('fraunces.woff2'), font('fraunces-italic.woff2'), font('inter.woff2'), font('jetbrains-mono.woff2'),
  ]);
 }

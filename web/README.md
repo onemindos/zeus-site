@@ -17,10 +17,11 @@ setting). Type is self-hosted under the SIL Open Font License (`web/fonts/`): Fr
 headings, Inter for reading text, JetBrains Mono for labels. No font, script or image is
 loaded from another site, and the pages carry no JavaScript.
 
-**Pictures.** Home and About show one real studio portrait of Zeus (2018) from his brand
-library, copied as `web/photos/zeus-portrait-*.webp` with all camera metadata removed.
-Every other picture place is a clearly marked "Photo to come" slot, never a stock or
-generated photo. Setting a **Cover** picture on a page in Strapi replaces its portrait or slot.
+**Pictures.** Zeus is gathering current photos and video himself. Until then every picture
+place (the Home and About portraits, the journey photos, the machines on Building OneMind) is
+a clearly marked "Photo to come" slot, and Home has one marked "Video to come" place for a
+founder video. None is ever filled with a stock, old or generated photo. Setting a **Cover**
+picture on a page in Strapi replaces its opening slot.
 All other graphics (contours, trail, chapter glyphs, numerals) are SVG and CSS drawn in code.
 
 How the CMS content is laid out. The site reads **both** Page models:

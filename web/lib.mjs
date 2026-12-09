@@ -184,6 +184,12 @@ const marquee = () => { const run = '<span>Learn</span><i>✦</i><span>Build</sp
 // Photographs Zeus has been asked for. Each one is a labelled empty place until he sends it.
 const journeySlots = () => `<section class="journey" aria-labelledby="journey-h"><div class="wrap"><div class="journey-head"><p class="eyebrow"><span>✦</span> The journey, in pictures</p><h2 id="journey-h">Real photographs <em>are on their way.</em></h2><p>These places are kept for Zeus's own photos of the work. Nothing here is a stock image.</p></div><div class="journey-grid">${photoSlot('The machines running OneMind at home', 'wide')}${photoSlot('The OneMind phone app, in hand', 'portrait')}${photoSlot('Zeus at work', 'portrait')}</div></div></section>`;
 
+// A place kept for a founder video from Zeus. Marked plainly; nothing plays until he supplies one.
+export function videoSlot(label) {
+ return `<figure class="slot slot-video" data-video-slot><div class="slot-art" aria-hidden="true"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><g class="slot-lines">${Array.from({ length: 18 }, (_, i) => `<circle cx="800" cy="450" r="${60 + i * 48}"/>`).join('')}</g><circle class="slot-play-ring" cx="800" cy="450" r="74"/><path class="slot-play" d="M776 410v80l66-40z"/></svg></div><figcaption><span class="slot-tag">Video to come</span><span class="slot-label">${escape(label)}</span></figcaption></figure>`;
+}
+const founderVideo = () => `<section class="film" aria-labelledby="film-h"><div class="wrap"><div class="film-head"><p class="eyebrow"><span>✦</span> In his own words</p><h2 id="film-h">A short video from Zeus <em>is on its way.</em></h2></div>${videoSlot('A founder video from Zeus')}</div></section>`;
+
 // ---- Structured sections (the Strapi "Sections" dynamic zone) ----
 const linkButtons = (links, light = false) => {
  const items = (Array.isArray(links) ? links : []).slice(0, 2).map(l => { const href = safeLink(l?.url); if (!href || typeof l?.label !== 'string') return ''; const primary = l.style !== 'secondary'; return `<a class="btn ${primary ? (light ? 'btn-light' : 'btn-primary') : 'btn-ghost'}" href="${escape(href)}">${escape(l.label)}${primary ? ' <span class="arrow" aria-hidden="true">→</span>' : ''}</a>`; }).join('');
@@ -205,11 +211,8 @@ export function renderSection(s) {
 
 const previewBar = `<aside class="preview"><div class="wrap"><strong>Draft preview</strong><span>Not published yet. Only this page is in draft mode; press Publish in Strapi to make it live.</span><a href="/preview/exit">Return to published site</a></div></aside>`;
 // Photographs each page keeps a place for until Zeus supplies them (or a Cover is set in Strapi).
-const slotFor = { 'building-onemind': ['The machines running OneMind', 'wide'] };
-// Zeus's own studio portrait from his brand library (2018), shown on Home and About.
-// Metadata is stripped from the copies in web/photos/. A Cover picture in Strapi replaces it.
-const portrait = () => `<figure class="portrait"><img src="/photos/zeus-portrait-960.webp" srcset="/photos/zeus-portrait-560.webp 560w, /photos/zeus-portrait-960.webp 960w" sizes="(min-width: 1020px) 34vw, 90vw" width="960" height="1200" alt="Zeus Delacruz, seated, chin resting on his hand" fetchpriority="high"><figcaption>Zeus Delacruz <span>Portrait, 2018</span></figcaption></figure>`;
-const withPortrait = ['home', 'about'];
+const slotFor = { home: ['Zeus, a current portrait', 'portrait'], about: ['Zeus, a current portrait', 'portrait'], 'building-onemind': ['The machines running OneMind', 'wide'] };
+
 
 // Renders one Page record. Works with both content models: the older one (title, description,
 // body) and the structured one (sections, cover, seo, site). `origin` is the site's own address,
@@ -228,13 +231,13 @@ export function renderPage(page, draft=false, index=[], { origin } = {}) {
  const image = lead?.image ?? page.cover;
  const img = picture(image, { sizes: '(min-width: 1020px) 40vw, 100vw', cls: 'hero-img', eager: true });
  const slot = slotFor[slug];
- const media = img ? `<div class="hero-media has-photo">${img}</div>` : withPortrait.includes(slug) ? `<div class="hero-media has-photo">${portrait()}</div>` : slot ? `<div class="hero-media">${photoSlot(...slot)}</div>` : `<div class="hero-media hero-numeral" aria-hidden="true"><span>${two(at + 1)}</span></div>`;
+ const media = img ? `<div class="hero-media has-photo">${img}</div>` : slot ? `<div class="hero-media">${photoSlot(...slot)}</div>` : `<div class="hero-media hero-numeral" aria-hidden="true"><span>${two(at + 1)}</span></div>`;
  const hero = `<section class="hero hero-${escape(slug)}">${contours(slug)}<div class="hero-glow" aria-hidden="true"></div><div class="wrap"><div class="hero-copy"><p class="eyebrow">${eyebrow}</p><h1>${heading}</h1>${intro ? `<p class="intro">${escape(intro)}</p>` : ''}${actions}</div>${media}</div></section>`;
  const names = showIdentity ? `<section class="names" aria-label="Who is who"><div class="wrap">${identityCard()}</div></section>` : '';
  const seo = page.seo && typeof page.seo === 'object' ? page.seo : {};
  const share = uploadPath(seo.shareImage?.url) ?? uploadPath(page.cover?.url);
  const meta = { title: typeof seo.metaTitle === 'string' && seo.metaTitle ? seo.metaTitle : page.title, description: typeof seo.metaDescription === 'string' && seo.metaDescription ? seo.metaDescription : page.description, draft, image: share && origin ? new URL(share, origin).href : null };
- return `${head(meta)}<body><a class="skip" href="#main">Skip to content</a>${draft?previewBar:''}${header(slug)}<main id="main" class="page-${escape(slug)}">${hero}${trail(slug)}${names}${home ? marquee() : ''}${body(page)}${sections.map(renderSection).join('')}${home ? journeySlots() : ''}${closing(slug,index)}</main>${footer()}</body></html>`;
+ return `${head(meta)}<body><a class="skip" href="#main">Skip to content</a>${draft?previewBar:''}${header(slug)}<main id="main" class="page-${escape(slug)}">${hero}${trail(slug)}${names}${home ? marquee() : ''}${home ? founderVideo() : ''}${body(page)}${sections.map(renderSection).join('')}${home ? journeySlots() : ''}${closing(slug,index)}</main>${footer()}</body></html>`;
 }
 // Plain message page (not found, not published, CMS down) in the same shell.
 export function renderMessage(title, text) {
