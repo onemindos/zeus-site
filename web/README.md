@@ -9,28 +9,48 @@ on each request. No rebuild, webhook, client API token or second CMS is needed.
 ## Pages and design
 
 `/`, `/about`, `/learn`, `/work-with-me`, `/building-onemind`, `/contact`.
-The design (second pass, not yet owner-approved) is a founder-led editorial layout:
-warm paper, ink and one crimson accent, with a matching dark theme that follows the
-visitor's system setting. Type is self-hosted under the SIL Open Font License
-(`web/fonts/`): Fraunces for headings, Inter for reading text, JetBrains Mono for labels.
-No font, script or image is loaded from another site.
+The design (third pass, 2026-12-09, not yet owner-approved) treats the site as an experience:
+every page opens on a night "stage" with trail-map contour lines drawn in code, a large
+headline with an ember-to-gold accent, and a trail that shows the six pages as stops with the
+current one marked. Reading sections are warm paper (or dark, following the visitor's system
+setting). Type is self-hosted under the SIL Open Font License (`web/fonts/`): Fraunces for
+headings, Inter for reading text, JetBrains Mono for labels. No font, script or image is
+loaded from another site, and the pages carry no JavaScript.
 
-How the CMS content is laid out, with no extra fields to fill in:
+**Pictures.** Home and About show one real studio portrait of Zeus (2018) from his brand
+library, copied as `web/photos/zeus-portrait-*.webp` with all camera metadata removed.
+Every other picture place is a clearly marked "Photo to come" slot, never a stock or
+generated photo. Setting a **Cover** picture on a page in Strapi replaces its portrait or slot.
+All other graphics (contours, trail, chapter glyphs, numerals) are SVG and CSS drawn in code.
 
-- **Title**: the page headline. When it has two or more sentences, the last is set in italics.
-- **Description**: the introduction under the headline.
-- **Body**: every *Heading 2* starts a new numbered section. A paragraph that holds only a
-  link becomes a call-to-action link; an email address written as its own link is shown large.
+How the CMS content is laid out. The site reads **both** Page models:
+
+- **Older model** (title, description, body): the title is the headline (a second sentence is
+  set in italics), the description the introduction, and every *Heading 2* in Body starts a
+  numbered chapter. A paragraph that holds only a link becomes a call to action; an email
+  address written as its own link is shown large.
+- **Structured model** (`cms-claude`, onemind-business PR #5): the **Sections** dynamic zone
+  is drawn after the body, in order: Hero, Text, Image (inset, wide or full), Feature list,
+  Quote and Call to action. A Hero as the *first* section takes over the page opening.
+  **Cover** fills the opening picture. **Search and sharing** sets the page title,
+  description and sharing picture. A page whose **Site** is `onemind` is not shown here
+  (it belongs to the OneMind site); an empty Site means zeusdelacruz.com.
+- The website asks for the sections with the documented Strapi 5 populate fragments
+  (`populate[sections][on][sections.hero][populate]=*`, one per kind). A CMS still on the
+  older model answers 400 to that; the site then uses the plain query, and checks again a
+  minute later, so switching the CMS model needs no website restart.
+- Uploaded pictures are served by the website itself at `/uploads/<file>` (fetched from the
+  private CMS). Only plain PNG, JPEG, WebP, AVIF and GIF names are accepted; SVG, folders and
+  outside addresses are refused. Alternative text is the one set in the Media Library.
 - The closing band shows the Contact page's own title and description, then the other
   published pages by their real titles. A page that is not published is left out of that list.
-- The "three names" card (Zeus Delacruz, OneMind, ONEMINDOS) on Home and Building OneMind,
-  the footer legend, the navigation labels and the button labels are code in `lib.mjs`.
+- The "three names" cards (Zeus Delacruz, OneMind, ONEMINDOS) on Home and Building OneMind,
+  the footer legend, the navigation and button labels are code in `lib.mjs`.
 
-All colours and fonts are the variables at the top of `style.css`. No photos, fake feeds,
-testimonials, metrics, booking system or form backend are implied. The body renderer has
-no image block yet. The email channel is recorded in the existing repo README.
-Initial copy is authored from the task's verified facts. Zeus is the person; OneMind
-is the business/method with education at its center; ONEMINDOS remains unfinished software.
+All colours and fonts are the variables at the top of `style.css`. No fake feeds,
+testimonials, metrics, booking system or form backend are implied. Zeus is the person;
+OneMind is the business/method with education at its center; ONEMINDOS remains unfinished
+software.
 
 All page titles, descriptions, section headings and body blocks live in the existing
 real Strapi Page collection. `content.mjs` is an **initial seed**, never a frontend

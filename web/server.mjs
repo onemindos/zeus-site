@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { authorize, pagePath, renderMessage, renderPage, routes, routeSlug } from './lib.mjs';
+import { authorize, pagePath, renderMessage, renderPage, routes, routeSlug, sectionKinds, uploadPath } from './lib.mjs';
 
 export function readConfig(filename) {
  if (!filename || (statSync(filename).mode & 0o077)) throw new Error('Private mode-0600 configuration required');
@@ -19,9 +19,19 @@ function staticFiles() {
  return new Map([
   ['/style.css', { body: file('style.css'), type: 'text/css; charset=utf-8', cache: 'no-cache' }],
   ['/favicon.svg', { body: file('favicon.svg'), type: 'image/svg+xml', cache: 'public, max-age=604800' }],
+  ...['zeus-portrait-560.webp', 'zeus-portrait-960.webp'].map(name => [`/photos/${name}`, { body: file(`photos/${name}`), type: 'image/webp', cache: 'public, max-age=604800' }]),
   font('fraunces.woff2'), font('fraunces-italic.woff2'), font('inter.woff2'), font('jetbrains-mono.woff2'),
  ]);
 }
+
+// The structured content model: one populate fragment per section kind (the documented Strapi 5
+// way to fill a dynamic zone), plus the cover picture and the search and sharing fields.
+export const structuredQuery = () => {
+ const q = { 'populate[cover]': 'true', 'populate[seo][populate]': '*' };
+ for (const kind of sectionKinds) q[`populate[sections][on][${kind}][populate]`] = '*';
+ return q;
+};
+const imageTypes = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif', gif: 'image/gif' };
 
 export function createSite(config) {
  const origin = new URL(config.siteUrl), cms = new URL(config.cmsUrl);
@@ -35,6 +45,27 @@ export function createSite(config) {
    const { data } = await response.json();
    return (Array.isArray(data) ? data : []).filter(p => typeof p?.title==='string' && routes.some(([s]) => s===p?.slug)).map(p => ({ slug:p.slug, title:p.title, description: typeof p.description==='string' ? p.description : '' }));
   } catch { return []; }
+ }
+ // A CMS still on the older model answers 400 to the structured populate; then the plain query is used.
+ // It is checked again after a minute, so switching the CMS model needs no website restart.
+ let olderModelUntil = 0;
+ async function findPage(slug, status) {
+  const base = {'filters[slug][$eq]':slug,status,'pagination[pageSize]':'1'};
+  if (Date.now() >= olderModelUntil) {
+   const response = await api(new URLSearchParams({...base, ...structuredQuery()}));
+   if (response.status !== 400) return response;
+   olderModelUntil = Date.now() + 60000;
+  }
+  return api(new URLSearchParams(base));
+ }
+ // Uploaded pictures are fetched from the private CMS and served from this site's own address.
+ async function upload(pathname) {
+  const response = await fetch(`${cms.origin}${pathname}`,{redirect:'error',signal:AbortSignal.timeout(10000)});
+  const type = imageTypes[pathname.split('.').pop().toLowerCase()];
+  const size = Number(response.headers.get('content-length') ?? 0);
+  if (!response.ok || size > 26214400) return null;
+  const body = Buffer.from(await response.arrayBuffer());
+  return body.length > 26214400 ? null : { body, type };
  }
  return http.createServer(async(req,res)=>{
   const headers = {'Cache-Control':'private, no-store, max-age=0','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':`default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ${cms.origin}; object-src 'none'`,'Content-Type':'text/html; charset=utf-8','Vary':'Cookie'};
@@ -50,6 +81,10 @@ export function createSite(config) {
    if (rawPath!==url.pathname) return send(404,renderMessage('Page not found','That address is not part of this site.'));
    const asset = assets.get(url.pathname);
    if (asset) return send(200,asset.body,{'Content-Type':asset.type,'Cache-Control':asset.cache});
+   if (uploadPath(url.pathname)) {
+    const picture = await upload(url.pathname);
+    return picture ? send(200,picture.body,{'Content-Type':picture.type,'Cache-Control':'public, max-age=86400'}) : send(404,renderMessage('Page not found','That address is not part of this site.'));
+   }
    if (url.pathname==='/preview/exit') return send(303,'',{'Location':'/','Set-Cookie':cookie('',0)});
    if (url.pathname==='/preview') {
     const slug=url.searchParams.get('slug'), token=url.searchParams.get('token');
@@ -62,14 +97,14 @@ export function createSite(config) {
    const token=(req.headers.cookie??'').split(';').map(v=>v.trim()).find(v=>v.startsWith('zeus_preview='))?.slice('zeus_preview='.length);
    // A preview cookie only authorizes its signed page. Other routes stay published.
    const draft = Boolean(token && authorize(token,config.previewKey,slug)==='draft');
-   const query = new URLSearchParams({'filters[slug][$eq]':slug,status:draft?'draft':'published','pagination[pageSize]':'1'});
-   const [response,index] = await Promise.all([api(query),publishedIndex()]);
+   const [response,index] = await Promise.all([findPage(slug,draft?'draft':'published'),publishedIndex()]);
    if(!response.ok) throw new Error('CMS unavailable');
    const {data}=await response.json();
    const page=data?.[0];
-   if(!page) return send(404,renderMessage('Not published yet','This page has not been published.'));
-   if(page.slug!==slug || typeof page.title!=='string' || !Array.isArray(page.body)) throw new Error('Invalid CMS content');
-   return send(200,renderPage(page,draft,index),draft?{'X-Robots-Tag':'noindex, nofollow'}:{});
+   // A page whose Site is "onemind" belongs to the OneMind site; an empty Site means this site.
+   if(!page || page.site==='onemind') return send(404,renderMessage('Not published yet','This page has not been published.'));
+   if(page.slug!==slug || typeof page.title!=='string' || !(Array.isArray(page.body) || Array.isArray(page.sections))) throw new Error('Invalid CMS content');
+   return send(200,renderPage(page,draft,index,{origin:origin.origin}),draft?{'X-Robots-Tag':'noindex, nofollow'}:{});
   } catch { send(503,renderMessage('Content is temporarily unavailable','Please try again shortly.')); }
  });
 }

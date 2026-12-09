@@ -71,9 +71,61 @@ export function splitSections(blocks=[]) {
  return { lead, sections };
 }
 
+// ---- Pictures from the Strapi Media Library ----
+// The CMS stays private, so the website serves uploaded pictures itself under the same path
+// (/uploads/<file>, see server.mjs). Only plain raster file names are accepted: no folders,
+// no SVG (it can carry script), no outside address.
+export const UPLOAD_PATH = /^\/uploads\/[A-Za-z0-9][A-Za-z0-9_.-]{0,200}\.(png|jpe?g|webp|avif|gif)$/i;
+export const uploadPath = value => typeof value === 'string' && UPLOAD_PATH.test(value) && !value.includes('..') ? value : null;
+// One <img> with responsive copies (Strapi makes small/medium/large/xlarge on upload).
+export function picture(media, { sizes = '100vw', cls = '', eager = false } = {}) {
+ const src = uploadPath(media?.url);
+ if (!src) return '';
+ const copies = Object.values(media.formats ?? {}).filter(f => uploadPath(f?.url) && Number.isInteger(f.width)).sort((a, b) => a.width - b.width);
+ if (Number.isInteger(media.width)) copies.push({ url: src, width: media.width });
+ const srcset = copies.length > 1 ? ` srcset="${copies.map(f => `${escape(f.url)} ${f.width}w`).join(', ')}" sizes="${escape(sizes)}"` : '';
+ const box = Number.isInteger(media.width) && Number.isInteger(media.height) ? ` width="${media.width}" height="${media.height}"` : '';
+ // The alternative text is set per picture in the Media Library; without one the picture is decorative.
+ return `<img${cls ? ` class="${cls}"` : ''} src="${escape(src)}"${srcset}${box} alt="${escape(media.alternativeText ?? '')}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">`;
+}
+
+// A place kept for a real photograph from Zeus. It says so plainly; it is never filled with a
+// stock or generated photo. Adding a Cover picture to the page in Strapi replaces it.
+export function photoSlot(label, shape = 'portrait') {
+ return `<figure class="slot slot-${shape}" data-photo-slot><div class="slot-art" aria-hidden="true"><svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMid slice"><g class="slot-lines">${Array.from({ length: 14 }, (_, i) => `<circle cx="200" cy="230" r="${30 + i * 26}"/>`).join('')}</g><path class="slot-frame" d="M24 24h56M24 24v56M376 24h-56M376 24v56M24 476h56M24 476v-56M376 476h-56M376 476v-56"/></svg></div><figcaption><span class="slot-tag">Photo to come</span><span class="slot-label">${escape(label)}</span></figcaption></figure>`;
+}
+
+// ---- Generated graphics (drawn in code, not photographs) ----
+// A small seeded random source, so a page always draws the same picture.
+function seeded(text) { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296; }
+const round = n => Math.round(n * 10) / 10;
+// Contour lines like a trail map: the backdrop of every page opening.
+export function contours(slug) {
+ const rand = seeded(slug || 'zeus');
+ const lines = [];
+ for (let i = 0; i < 26; i++) {
+  const base = 40 + i * 34, a = 18 + rand() * 30, f = 0.002 + rand() * 0.003, p = rand() * 6.3, b = 8 + rand() * 14, g = 0.006 + rand() * 0.004, q = rand() * 6.3;
+  const pts = [];
+  for (let x = -40; x <= 1480; x += 40) pts.push(`${x},${round(base + a * Math.sin(x * f + p) + b * Math.sin(x * g + q) - x * 0.12)}`);
+  lines.push(`<polyline class="${i % 5 === 0 ? 'c-major' : 'c-minor'}" points="${pts.join(' ')}"/>`);
+ }
+ return `<svg class="contours" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${lines.join('')}</svg>`;
+}
+// Simple line glyphs for numbered chapters.
+const glyphs = [
+ '<circle cx="60" cy="60" r="44"/><circle cx="60" cy="60" r="28"/><circle cx="60" cy="60" r="10" class="g-fill"/><path d="M60 4v20M60 96v20M4 60h20M96 60h20"/>',
+ '<rect x="22" y="70" width="76" height="22" rx="4"/><rect x="30" y="46" width="60" height="22" rx="4"/><rect x="38" y="22" width="44" height="22" rx="4" class="g-fill"/>',
+ '<circle cx="60" cy="36" r="16" class="g-fill"/><path d="M24 104c0-22 16-38 36-38s36 16 36 38"/><path d="M8 60h14M98 60h14"/>',
+ '<path d="M14 96 46 50l20 26 16-20 24 40z"/><circle cx="88" cy="28" r="10" class="g-fill"/>',
+ '<path d="M20 60h80M60 20v80"/><circle cx="60" cy="60" r="40"/><circle cx="60" cy="60" r="6" class="g-fill"/>',
+ '<path d="M16 80c16-40 72-40 88 0"/><path d="M30 80c10-24 50-24 60 0"/><circle cx="60" cy="80" r="8" class="g-fill"/>',
+];
+const glyph = i => `<svg class="glyph" viewBox="0 0 120 120" aria-hidden="true" focusable="false">${glyphs[i % glyphs.length]}</svg>`;
+
 // ---- Page shell ----
 const two = n => String(n).padStart(2,'0');
 const labelOf = slug => routes.find(([s]) => s === slug)?.[1] ?? '';
+const indexOf = slug => routes.findIndex(([s]) => s === slug);
 // When a title has two or more sentences, the last one is set in italics.
 function titleHtml(title) {
  const m = /^(.+[.!?])\s+([^.!?]+[.!?])$/s.exec(String(title ?? '').trim());
@@ -85,11 +137,11 @@ const identity = [
  ['business', 'Business and method', 'OneMind', 'Education is its cornerstone.', '/building-onemind'],
  ['software', 'Software, in progress', 'ONEMINDOS', 'Unfinished. Not a finished product you can buy here.', '/building-onemind'],
 ];
-const identityCard = () => `<aside class="identity" aria-label="Zeus Delacruz, OneMind and ONEMINDOS"><p class="identity-cap">Three names, three things</p><ol>${identity.map(([kind,tag,name,note,href]) => `<li class="who who-${kind}"><span class="tag">${tag}</span><a class="name" href="${href}">${name}</a><span class="note">${note}</span></li>`).join('')}</ol></aside>`;
+const identityCard = () => `<aside class="identity" aria-label="Zeus Delacruz, OneMind and ONEMINDOS"><p class="identity-cap">Three names, three things</p><ol>${identity.map(([kind,tag,name,note,href]) => `<li class="who who-${kind}"><span class="sigil" aria-hidden="true"></span><span class="tag">${tag}</span><a class="name" href="${href}">${name}</a><span class="note">${note}</span></li>`).join('')}</ol></aside>`;
 const wordmark = `<a class="wordmark" href="/"><span class="mark" aria-hidden="true">ZD</span><span class="word">Zeus Delacruz</span></a>`;
 
-function head({ title, description, draft }) {
- return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Zeus Delacruz</title><meta name="description" content="${escape(description)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Zeus Delacruz"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}"><meta name="color-scheme" content="light dark">${draft?'<meta name="robots" content="noindex,nofollow">':''}<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css"></head>`;
+function head({ title, description, draft, image }) {
+ return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Zeus Delacruz</title><meta name="description" content="${escape(description)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Zeus Delacruz"><meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">${image ? `<meta property="og:image" content="${escape(image)}"><meta name="twitter:card" content="summary_large_image">` : ''}<meta name="theme-color" content="#0d0b09"><meta name="color-scheme" content="light dark">${draft?'<meta name="robots" content="noindex,nofollow">':''}<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="preload" href="/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css"></head>`;
 }
 function header(slug) {
  const nav = routes.map(([s,label])=>`<a href="${pagePath(s)}"${slug===s?' aria-current="page"':''}>${label}</a>`).join('');
@@ -98,32 +150,93 @@ function header(slug) {
 function footer() {
  return `<footer class="site-footer"><div class="wrap"><div class="foot-brand">${wordmark}<p>Personal notes on learning and building sovereign systems.</p></div><ul class="legend" aria-label="Who is who">${identity.map(([kind,tag,name]) => `<li class="who-${kind}"><strong>${name}</strong><span>${tag}</span></li>`).join('')}</ul><a class="foot-contact" href="/contact">Contact Zeus <span aria-hidden="true">→</span></a></div></footer>`;
 }
+// The six pages drawn as stops on one trail. Each page marks where the visitor is.
+function trail(slug) {
+ const at = indexOf(slug), n = routes.length, W = 1200, H = 120;
+ const ys = [78, 44, 70, 34, 62, 30];
+ const pts = routes.map((_, i) => [round((i + 0.5) * W / n), ys[i]]);
+ const curve = list => list.map(([x, y], i) => { if (!i) return `M${x} ${y}`; const [px, py] = list[i - 1]; const mx = round((px + x) / 2); return `C${mx} ${py} ${mx} ${y} ${x} ${y}`; }).join('');
+ const walked = at > 0 ? `<path class="t-walked" d="${curve(pts.slice(0, at + 1))}"/>` : '';
+ const dots = pts.map(([x, y], i) => `<circle class="${i < at ? 't-past' : i === at ? 't-here' : 't-next'}" cx="${x}" cy="${y}" r="${i === at ? 9 : 6}"/>${i === at ? `<circle class="t-ring" cx="${x}" cy="${y}" r="9"/>` : ''}`).join('');
+ const stops = routes.map(([s, label], i) => `<li${i === at ? ' class="here"' : ''}><a href="${pagePath(s)}"${i === at ? ' aria-current="page"' : ''}><span class="t-num">${two(i + 1)}</span><span class="t-label">${escape(label)}</span></a></li>`).join('');
+ return `<nav class="trail" aria-label="The six pages of this site"><div class="wrap"><svg viewBox="0 0 ${W} ${H}" aria-hidden="true" focusable="false"><path class="t-route" d="${curve(pts)}"/>${walked}${dots}</svg><ol>${stops}</ol></div></nav>`;
+}
 // Closing band: the contact page's own title and description, then the other pages by their real titles.
 function closing(slug, index) {
  const contact = index.find(p => p.slug === 'contact');
  // The contact page is already the invitation on the left, so it is not repeated in the list.
  const others = routes.filter(([s]) => s !== slug && (s !== 'contact' || slug === 'contact') && (!index.length || index.some(p => p.slug === s)));
- const rows = others.map(([s,label]) => { const title = index.find(p => p.slug === s)?.title; return `<a href="${pagePath(s)}"><span class="label">${escape(label)}</span><span class="title">${escape(title ?? label)}</span><span class="arrow" aria-hidden="true">→</span></a>`; }).join('');
+ const rows = others.map(([s,label]) => { const title = index.find(p => p.slug === s)?.title; return `<a href="${pagePath(s)}"><span class="label"><b>${two(indexOf(s) + 1)}</b> ${escape(label)}</span><span class="title">${escape(title ?? label)}</span><span class="arrow" aria-hidden="true">→</span></a>`; }).join('');
  const invite = slug !== 'contact' ? `<div class="invite"><p class="eyebrow">Contact</p>${contact ? `<h2>${titleHtml(contact.title)}</h2><p>${escape(contact.description)}</p>` : ''}<a class="btn btn-light" href="/contact">Get in touch <span class="arrow" aria-hidden="true">→</span></a></div>` : `<div class="invite"><p class="eyebrow">Keep reading</p><a class="btn btn-light" href="/learn">Explore the writing <span class="arrow" aria-hidden="true">→</span></a></div>`;
- return `<section class="closing" aria-label="Explore the site"><div class="wrap">${invite}<div class="index">${rows}</div></div></section>`;
+ return `<section class="closing" aria-label="Explore the site">${contours(`closing-${slug}`)}<div class="wrap">${invite}<div class="index">${rows}</div></div></section>`;
 }
+// The older page layout: the Body field, split into numbered chapters at each Heading 2.
 function body(page) {
  const { lead, sections } = splitSections(page.body);
+ if (!lead.length && !sections.length) return '';
  const leadHtml = lead.length ? `<div class="prose lead">${renderBlocks(lead)}</div>` : '';
- const items = sections.map((s,i) => `<section class="sec"><header class="sec-head"><span class="num" aria-hidden="true">${two(i+1)}</span><h2>${inline(s.heading.children)}</h2></header><div class="prose">${renderBlocks(s.blocks)}</div></section>`).join('');
- return `<div class="reading"><div class="wrap">${leadHtml}<div class="secs ${page.slug==='home'?'secs-grid':'secs-rows'}">${items}</div></div></div>`;
-}
-const previewBar = `<aside class="preview"><div class="wrap"><strong>Draft preview</strong><span>Not published yet. Only this page is in draft mode; press Publish in Strapi to make it live.</span><a href="/preview/exit">Return to published site</a></div></aside>`;
-
-export function renderPage(page, draft=false, index=[]) {
  const home = page.slug === 'home';
- const showIdentity = home || page.slug === 'building-onemind';
- const actions = home ? `<div class="actions"><a class="btn btn-primary" href="/learn">Read the notes <span class="arrow" aria-hidden="true">→</span></a><a class="btn btn-ghost" href="/contact">Get in touch</a></div>` : '';
- const eyebrow = home ? 'Learn. Build. Own.' : `<span>${two(routes.findIndex(([s])=>s===page.slug)+1)}</span> ${escape(labelOf(page.slug))}`;
- const hero = `<section class="hero${showIdentity?' hero-split':''}"><div class="wrap"><div class="hero-copy"><p class="eyebrow">${eyebrow}</p><h1>${titleHtml(page.title)}</h1><p class="intro">${escape(page.description)}</p>${actions}</div>${showIdentity?identityCard():''}</div></section>`;
- return `${head({title:page.title,description:page.description,draft})}<body><a class="skip" href="#main">Skip to content</a>${draft?previewBar:''}${header(page.slug)}<main id="main" class="page-${escape(page.slug)}">${hero}${body(page)}${closing(page.slug,index)}</main>${footer()}</body></html>`;
+ const items = sections.map((s,i) => `<section class="sec"><header class="sec-head">${home ? glyph(i) : ''}<span class="num" aria-hidden="true">${two(i+1)}</span><h2>${inline(s.heading.children)}</h2></header><div class="prose">${renderBlocks(s.blocks)}</div></section>`).join('');
+ return `<div class="reading"><div class="wrap">${leadHtml}<div class="secs ${home?'secs-grid':'secs-rows'}">${items}</div></div></div>`;
+}
+// A band of large moving words between the opening and the reading. Words come from the home eyebrow.
+const marquee = () => { const run = '<span>Learn</span><i>✦</i><span>Build</span><i>✦</i><span>Own</span><i>✦</i>'; return `<div class="marquee" aria-hidden="true"><div class="marquee-track">${run.repeat(6)}</div></div>`; };
+// Photographs Zeus has been asked for. Each one is a labelled empty place until he sends it.
+const journeySlots = () => `<section class="journey" aria-labelledby="journey-h"><div class="wrap"><div class="journey-head"><p class="eyebrow"><span>✦</span> The journey, in pictures</p><h2 id="journey-h">Real photographs <em>are on their way.</em></h2><p>These places are kept for Zeus's own photos of the work. Nothing here is a stock image.</p></div><div class="journey-grid">${photoSlot('The machines running OneMind at home', 'wide')}${photoSlot('The OneMind phone app, in hand', 'portrait')}${photoSlot('Zeus at work', 'portrait')}</div></div></section>`;
+
+// ---- Structured sections (the Strapi "Sections" dynamic zone) ----
+const linkButtons = (links, light = false) => {
+ const items = (Array.isArray(links) ? links : []).slice(0, 2).map(l => { const href = safeLink(l?.url); if (!href || typeof l?.label !== 'string') return ''; const primary = l.style !== 'secondary'; return `<a class="btn ${primary ? (light ? 'btn-light' : 'btn-primary') : 'btn-ghost'}" href="${escape(href)}">${escape(l.label)}${primary ? ' <span class="arrow" aria-hidden="true">→</span>' : ''}</a>`; }).join('');
+ return items ? `<div class="actions">${items}</div>` : '';
+};
+const blockHead = (heading, lede) => (heading || lede) ? `<header class="blk-head">${heading ? `<h2>${escape(heading)}</h2>` : ''}${lede ? `<p class="blk-lede">${escape(lede)}</p>` : ''}</header>` : '';
+export const sectionKinds = ['sections.hero', 'sections.rich-text', 'sections.image', 'sections.feature-list', 'sections.quote', 'sections.call-to-action'];
+export function renderSection(s) {
+ switch (s?.__component) {
+  case 'sections.hero': return typeof s.heading === 'string' ? `<section class="blk blk-hero">${contours(s.heading)}<div class="wrap"><div>${s.eyebrow ? `<p class="eyebrow">${escape(s.eyebrow)}</p>` : ''}<h2>${titleHtml(s.heading)}</h2>${s.lede ? `<p class="intro">${escape(s.lede)}</p>` : ''}${linkButtons(s.links, true)}</div>${s.image ? `<div class="blk-hero-media">${picture(s.image, { sizes: '(min-width: 1020px) 40vw, 100vw' })}</div>` : ''}</div></section>` : '';
+  case 'sections.rich-text': return Array.isArray(s.body) ? `<section class="blk blk-text"><div class="wrap">${s.heading ? `<header class="blk-head"><h2>${escape(s.heading)}</h2></header>` : ''}<div class="prose">${renderBlocks(s.body)}</div></div></section>` : '';
+  case 'sections.image': { const img = picture(s.image, { sizes: s.layout === 'inset' ? '(min-width: 900px) 720px, 100vw' : '100vw' }); const layout = ['inset', 'wide', 'full'].includes(s.layout) ? s.layout : 'wide'; return img ? `<figure class="blk blk-image blk-image-${layout}">${layout === 'full' ? img : `<div class="wrap">${img}</div>`}${s.caption ? `<figcaption class="wrap">${escape(s.caption)}</figcaption>` : ''}</figure>` : ''; }
+  case 'sections.feature-list': { const items = (Array.isArray(s.items) ? s.items : []).filter(f => typeof f?.title === 'string'); return items.length ? `<section class="blk blk-features"><div class="wrap">${blockHead(s.heading, s.lede)}<ol class="features">${items.map((f, i) => `<li>${glyph(i)}<span class="num">${two(i + 1)}</span><h3>${escape(f.title)}</h3>${f.text ? `<p>${escape(f.text)}</p>` : ''}</li>`).join('')}</ol></div></section>` : ''; }
+  case 'sections.quote': return typeof s.quote === 'string' ? `<section class="blk blk-quote"><div class="wrap"><figure><blockquote><p>${escape(s.quote)}</p></blockquote>${s.attribution ? `<figcaption>${escape(s.attribution)}</figcaption>` : ''}</figure></div></section>` : '';
+  case 'sections.call-to-action': return typeof s.heading === 'string' ? `<section class="blk blk-cta"><div class="wrap"><div><h2>${titleHtml(s.heading)}</h2>${s.lede ? `<p>${escape(s.lede)}</p>` : ''}</div>${linkButtons(s.links, true)}</div></section>` : '';
+  default: return '';
+ }
+}
+
+const previewBar = `<aside class="preview"><div class="wrap"><strong>Draft preview</strong><span>Not published yet. Only this page is in draft mode; press Publish in Strapi to make it live.</span><a href="/preview/exit">Return to published site</a></div></aside>`;
+// Photographs each page keeps a place for until Zeus supplies them (or a Cover is set in Strapi).
+const slotFor = { 'building-onemind': ['The machines running OneMind', 'wide'] };
+// Zeus's own studio portrait from his brand library (2018), shown on Home and About.
+// Metadata is stripped from the copies in web/photos/. A Cover picture in Strapi replaces it.
+const portrait = () => `<figure class="portrait"><img src="/photos/zeus-portrait-960.webp" srcset="/photos/zeus-portrait-560.webp 560w, /photos/zeus-portrait-960.webp 960w" sizes="(min-width: 1020px) 34vw, 90vw" width="960" height="1200" alt="Zeus Delacruz, seated, chin resting on his hand" fetchpriority="high"><figcaption>Zeus Delacruz <span>Portrait, 2018</span></figcaption></figure>`;
+const withPortrait = ['home', 'about'];
+
+// Renders one Page record. Works with both content models: the older one (title, description,
+// body) and the structured one (sections, cover, seo, site). `origin` is the site's own address,
+// used only to make the sharing picture an absolute link.
+export function renderPage(page, draft=false, index=[], { origin } = {}) {
+ const slug = page.slug, home = slug === 'home', at = indexOf(slug);
+ const sections = (Array.isArray(page.sections) ? page.sections : []).filter(s => sectionKinds.includes(s?.__component));
+ // A Hero as the first section takes over the page opening; the title and description stay the fallback.
+ const lead = sections[0]?.__component === 'sections.hero' && typeof sections[0].heading === 'string' ? sections.shift() : null;
+ const showIdentity = home || slug === 'building-onemind';
+ const links = lead ? linkButtons(lead.links) : '';
+ const actions = links || (home ? `<div class="actions"><a class="btn btn-primary" href="/learn">Read the notes <span class="arrow" aria-hidden="true">→</span></a><a class="btn btn-ghost" href="/contact">Get in touch</a></div>` : '');
+ const eyebrow = lead?.eyebrow ? escape(lead.eyebrow) : home ? '<span>✦</span> Learn. Build. Own.' : `<span>${two(at+1)} / ${two(routes.length)}</span> ${escape(labelOf(slug))}`;
+ const heading = lead ? titleHtml(lead.heading) : titleHtml(page.title);
+ const intro = lead ? (lead.lede ?? '') : page.description;
+ const image = lead?.image ?? page.cover;
+ const img = picture(image, { sizes: '(min-width: 1020px) 40vw, 100vw', cls: 'hero-img', eager: true });
+ const slot = slotFor[slug];
+ const media = img ? `<div class="hero-media has-photo">${img}</div>` : withPortrait.includes(slug) ? `<div class="hero-media has-photo">${portrait()}</div>` : slot ? `<div class="hero-media">${photoSlot(...slot)}</div>` : `<div class="hero-media hero-numeral" aria-hidden="true"><span>${two(at + 1)}</span></div>`;
+ const hero = `<section class="hero hero-${escape(slug)}">${contours(slug)}<div class="hero-glow" aria-hidden="true"></div><div class="wrap"><div class="hero-copy"><p class="eyebrow">${eyebrow}</p><h1>${heading}</h1>${intro ? `<p class="intro">${escape(intro)}</p>` : ''}${actions}</div>${media}</div></section>`;
+ const names = showIdentity ? `<section class="names" aria-label="Who is who"><div class="wrap">${identityCard()}</div></section>` : '';
+ const seo = page.seo && typeof page.seo === 'object' ? page.seo : {};
+ const share = uploadPath(seo.shareImage?.url) ?? uploadPath(page.cover?.url);
+ const meta = { title: typeof seo.metaTitle === 'string' && seo.metaTitle ? seo.metaTitle : page.title, description: typeof seo.metaDescription === 'string' && seo.metaDescription ? seo.metaDescription : page.description, draft, image: share && origin ? new URL(share, origin).href : null };
+ return `${head(meta)}<body><a class="skip" href="#main">Skip to content</a>${draft?previewBar:''}${header(slug)}<main id="main" class="page-${escape(slug)}">${hero}${trail(slug)}${names}${home ? marquee() : ''}${body(page)}${sections.map(renderSection).join('')}${home ? journeySlots() : ''}${closing(slug,index)}</main>${footer()}</body></html>`;
 }
 // Plain message page (not found, not published, CMS down) in the same shell.
 export function renderMessage(title, text) {
- return `${head({title,description:text,draft:true})}<body><a class="skip" href="#main">Skip to content</a>${header(null)}<main id="main" class="page-message"><section class="hero"><div class="wrap"><div class="hero-copy"><h1>${escape(title)}</h1><p class="intro">${escape(text)}</p><div class="actions"><a class="btn btn-primary" href="/">Return home <span class="arrow" aria-hidden="true">→</span></a></div></div></div></section></main>${footer()}</body></html>`;
+ return `${head({title,description:text,draft:true})}<body><a class="skip" href="#main">Skip to content</a>${header(null)}<main id="main" class="page-message"><section class="hero">${contours(title)}<div class="hero-glow" aria-hidden="true"></div><div class="wrap"><div class="hero-copy"><h1>${escape(title)}</h1><p class="intro">${escape(text)}</p><div class="actions"><a class="btn btn-primary" href="/">Return home <span class="arrow" aria-hidden="true">→</span></a></div></div></div></section></main>${footer()}</body></html>`;
 }
