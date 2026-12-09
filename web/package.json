@@ -1,0 +1,14 @@
+{
+  "name": "zeus-strapi-preview",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "22.23.5" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "node --check server.mjs && node --check lib.mjs && node --check local-preview.mjs && node --check cms-child.cjs && node --check dev.mjs && node --check shots.mjs",
+    "start": "node server.mjs",
+    "preview": "node local-preview.mjs"
+  },
+  "devDependencies": { "@playwright/test": "1.65.1" }
+}
